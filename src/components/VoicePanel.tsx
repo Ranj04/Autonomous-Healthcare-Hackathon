@@ -286,22 +286,27 @@ export default function VoicePanel({
 
   const send = (msg: unknown) => wsRef.current?.send(JSON.stringify(msg));
 
-  const draftAppeal = () => {
-    const bill = parse as BillParse;
-    if (!analysis || !onAppeal) return;
-    runDraftAppeal({
-      analysis,
-      service_date: bill.service_date,
-      disputedIds: disputedIdsRef.current,
-      patient_name: bill.patient_name,
-      onAppeal,
-    });
-  };
-
-  const generateSummary = () => {
-    if (!onSummary) return;
-    runGenerateSummary({ parse: parse as DischargeParse, onSummary });
-  };
+  // The websocket handler is intentionally stable. Route tool actions through
+  // refs updated with the latest props so it never calls a stale closure.
+  const draftAppealRef = useRef<() => void>(() => {});
+  const generateSummaryRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    draftAppealRef.current = () => {
+      const bill = parse as BillParse;
+      if (!analysis || !onAppeal) return;
+      runDraftAppeal({
+        analysis,
+        service_date: bill.service_date,
+        disputedIds: disputedIdsRef.current,
+        patient_name: bill.patient_name,
+        onAppeal,
+      });
+    };
+    generateSummaryRef.current = () => {
+      if (!onSummary) return;
+      runGenerateSummary({ parse: parse as DischargeParse, onSummary });
+    };
+  }, [analysis, onAppeal, onSummary, parse]);
 
   const appendAgentText = (delta: string) => {
     agentTurnRef.current += delta;
@@ -362,7 +367,7 @@ export default function VoicePanel({
           onMarkDisputed?.(args.line_id);
           output = { ok: true, line_id: args.line_id, status: "marked_disputed" };
         } else if (name === "draft_appeal") {
-          draftAppeal(); // async; renders on screen when ready
+          draftAppealRef.current(); // async; renders on screen when ready
           output = {
             ok: true,
             status: "drafting",
@@ -370,7 +375,7 @@ export default function VoicePanel({
               "The appeal letter is being prepared and will appear on the patient's screen.",
           };
         } else if (name === "generate_summary") {
-          generateSummary(); // async; renders on screen when ready
+          generateSummaryRef.current(); // async; renders on screen when ready
           output = {
             ok: true,
             status: "drafting",
