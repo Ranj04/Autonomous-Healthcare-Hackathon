@@ -16,7 +16,7 @@ A voice-first patient advocate for the paperwork the healthcare system buries pa
 | AI — voice | **xAI Grok Realtime** (`grok-voice-think-fast-1.0`) over a browser WebSocket, with server-minted ephemeral client secrets |
 | PDF / image | `pdf-to-img` (+ `@napi-rs/canvas` polyfills) to rasterize PDFs to PNG; `jspdf` to export appeal letters and summaries |
 | Native shell | Standalone **SwiftUI + WebKit** iOS wrapper (`/ios`), iOS 16+ |
-| Tooling | ESLint 10 (`eslint-config-next`), `tsx` for verify scripts and offline tests |
+| Tooling | ESLint 9 (`eslint-config-next`), `tsx` for verify scripts and offline tests |
 
 ## Architecture
 
