@@ -88,7 +88,9 @@ src/
     schedule.ts            Deterministic medication schedule
     appeal.ts / summary.ts Letter / summary drafting (figures handed in, prose out)
     audio.ts               PCM16 resample + playback for the realtime stream
-    images.ts              PDF → PNG rasterization with serverless polyfills
+    images.ts              PDF → PNG rasterization with serverless polyfills + upload caps
+    api-guard.ts           Per-IP rate limits and same-origin check for the API routes
+    validate.ts            Request-body shape and size checks for chat / appeal / summary
 data/                      Synthetic fair-price table + ground-truth (see data/README.md)
 scripts/                   verify-*.{ts,mjs} gates for parse / overcharge / appeal / etc.
 ios/                       Standalone SwiftUI + WebKit wrapper app (see ios/README.md)
@@ -118,7 +120,7 @@ Open [http://localhost:3000](http://localhost:3000), choose a document type, upl
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint |
-| `npm test` | Offline checks: overcharge math, medication schedule, and PDF rasterizing / upload caps. No network or API key needed |
+| `npm test` | Offline checks: overcharge math, medication schedule, PDF rasterizing / upload caps, and API route validation with xAI mocked. No network or API key needed |
 
 The `scripts/verify-*` files are standalone verify gates that check parsing, overcharge math, scheduling, appeal drafting, and the voice/text flows against the synthetic ground-truth in `data/`. Some run offline; the rest call the live xAI API through a running dev server:
 
@@ -127,11 +129,22 @@ The `scripts/verify-*` files are standalone verify gates that check parsing, ove
 | `npx tsx scripts/verify-overcharge.ts` | Nothing (offline, part of `npm test`) |
 | `npx tsx scripts/verify-schedule.ts` | Nothing (offline, part of `npm test`) |
 | `npx tsx scripts/test-images.ts` | Nothing (offline, part of `npm test`) |
+| `npx tsx scripts/test-api.ts` | Nothing (offline, part of `npm test`; xAI is mocked) |
 | `node scripts/verify-parse.mjs` | `npm run dev` running and `XAI_API_KEY` set (calls xAI) |
 | `node scripts/verify-appeal.mjs` | `npm run dev` running and `XAI_API_KEY` set (calls xAI) |
 | `node scripts/verify-discharge.mjs` | `npm run dev` running and `XAI_API_KEY` set (calls xAI) |
 | `node scripts/verify-text.mjs` | `npm run dev` running and `XAI_API_KEY` set (calls xAI); `BASE_URL` overrides the host |
 | `node scripts/verify-voice.mjs` | `npm run dev` running and `XAI_API_KEY` in `.env.local` (opens a live realtime session) |
+
+## API limits
+
+The API routes have no login. To keep the xAI key's spend bounded they:
+
+- accept only PDF, PNG or JPEG uploads up to 10 MB and 5 PDF pages, with `docType` of `bill` or `discharge`;
+- check JSON request bodies for shape and size (200 KB cap on `/api/chat`, `/api/appeal` and `/api/summary`);
+- reject cross-origin browser requests, and requests with no `Origin` header in production;
+- rate-limit each client IP per route (limits in `src/lib/api-guard.ts`). The counters live in memory on each server instance, so this is a best-effort limit, not a global quota;
+- return generic error messages and log upstream xAI errors on the server only.
 
 ## iOS app
 
