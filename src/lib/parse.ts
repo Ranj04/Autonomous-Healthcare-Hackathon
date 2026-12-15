@@ -50,11 +50,16 @@ async function parseBill(imageDataUrls: string[]): Promise<BillParse> {
   return {
     patient_name: parsed.patient_name ?? undefined,
     service_date: parsed.service_date ?? undefined,
-    line_items: parsed.line_items.map((li) => ({
-      description: String(li.description ?? ""),
-      cpt: String(li.cpt ?? "").trim(),
-      billed: Number(li.billed),
-    })),
+    line_items: parsed.line_items.map((li) => {
+      const billed = Number(li.billed);
+      return {
+        description: String(li.description ?? ""),
+        cpt: String(li.cpt ?? "").trim(),
+        // Keep the line for traceability, but never let invalid model output
+        // poison totals with NaN/Infinity or turn a charge negative.
+        billed: Number.isFinite(billed) && billed >= 0 ? billed : 0,
+      };
+    }),
   };
 }
 
