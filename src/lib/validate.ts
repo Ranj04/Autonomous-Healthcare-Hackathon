@@ -166,9 +166,20 @@ export function validateChatBody(value: unknown): ValidChatBody {
   if (value.docType !== "bill" && value.docType !== "discharge") {
     throw new InputValidationError("Invalid document type");
   }
-  if (!isPlainObject(value.parse)) throw new InputValidationError("Invalid parse data");
-  if (value.analysis !== undefined && !isPlainObject(value.analysis)) {
-    throw new InputValidationError("Invalid analysis data");
+  // buildVoiceSession reads the bill's analysis or the discharge fields
+  // directly, so check the shape it needs for this docType.
+  if (value.docType === "bill") {
+    if (!validBillParse(value.parse)) throw new InputValidationError("Invalid parse data");
+    if (!validAnalysis(value.analysis)) {
+      throw new InputValidationError("Invalid analysis data");
+    }
+  } else {
+    if (!validDischargeParse(value.parse)) {
+      throw new InputValidationError("Invalid parse data");
+    }
+    if (value.analysis !== undefined && !isPlainObject(value.analysis)) {
+      throw new InputValidationError("Invalid analysis data");
+    }
   }
   if (
     !Array.isArray(value.input) ||
@@ -205,6 +216,27 @@ function validAnalysis(value: unknown): value is BillAnalysis {
     value.lines.every(validAnalyzedLine) &&
     finiteNumber(value.total_billed) &&
     finiteNumber(value.total_overcharge)
+  );
+}
+
+function validBillParse(value: unknown): value is BillParse {
+  return (
+    isPlainObject(value) &&
+    (value.patient_name === undefined ||
+      value.patient_name === null ||
+      boundedString(value.patient_name, 200)) &&
+    (value.service_date === undefined ||
+      value.service_date === null ||
+      boundedString(value.service_date, 200)) &&
+    Array.isArray(value.line_items) &&
+    value.line_items.length <= MAX_ANALYSIS_LINES &&
+    value.line_items.every(
+      (li) =>
+        isPlainObject(li) &&
+        boundedString(li.description, 500) &&
+        boundedString(li.cpt, 50) &&
+        (li.billed === null || finiteNumber(li.billed)),
+    )
   );
 }
 

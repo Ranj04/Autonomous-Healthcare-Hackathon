@@ -157,6 +157,38 @@ async function main(): Promise<void> {
 
     __resetRateLimits();
     res = await chatPost(
+      jsonRequest("/api/chat", { ...validChat, parse: {}, analysis: undefined }),
+    );
+    check("chat bill without parse/analysis shape -> 400", res.status === 400);
+
+    __resetRateLimits();
+    res = await chatPost(
+      jsonRequest("/api/chat", { ...validChat, docType: "discharge", parse: {}, analysis: undefined }),
+    );
+    check("chat discharge with empty parse -> 400", res.status === 400);
+
+    __resetRateLimits();
+    res = await chatPost(
+      jsonRequest("/api/chat", {
+        ...validChat,
+        docType: "discharge",
+        analysis: undefined,
+        parse: {
+          diagnosis: "Sprain",
+          medications: [
+            { name: "Ibuprofen", frequency_per_day: 3, duration: "5 days" },
+            { name: "Unknown", frequency_per_day: null, duration: "" },
+          ],
+          follow_ups: ["Clinic in 1 week"],
+          warning_signs: [],
+          activity_restrictions: [],
+        },
+      }),
+    );
+    check("chat valid discharge -> 200", res.status === 200);
+
+    __resetRateLimits();
+    res = await chatPost(
       jsonRequest("/api/chat", {
         ...validChat,
         input: [{ role: "user", content: "x".repeat(4_001) }],
