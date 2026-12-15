@@ -275,6 +275,45 @@ async function main(): Promise<void> {
     );
     check("upload oversized Content-Length -> 413", res.status === 413);
 
+    // Chunked bodies with no Content-Length must be cut off while streaming.
+    const chunkedBody = (totalBytes: number, onPull: () => void) => {
+      let sent = 0;
+      return new ReadableStream<Uint8Array>({
+        pull(controller) {
+          onPull();
+          if (sent >= totalBytes) return controller.close();
+          const n = Math.min(256 * 1024, totalBytes - sent);
+          sent += n;
+          controller.enqueue(new Uint8Array(n).fill(0x61));
+        },
+      });
+    };
+    let pulls = 0;
+    __resetRateLimits();
+    res = await uploadPost(
+      new NextRequest("http://localhost/api/upload", {
+        method: "POST",
+        headers: headers({ "content-type": "multipart/form-data; boundary=x" }),
+        body: chunkedBody(MAX_UPLOAD_BYTES * 4, () => pulls++),
+        duplex: "half",
+      } as ConstructorParameters<typeof NextRequest>[1]),
+    );
+    check(
+      "upload chunked body over the cap -> 413 without reading it all",
+      res.status === 413 && pulls < ((MAX_UPLOAD_BYTES * 4) / (256 * 1024)) / 2,
+    );
+
+    __resetRateLimits();
+    res = await chatPost(
+      new NextRequest("http://localhost/api/chat", {
+        method: "POST",
+        headers: headers({ "content-type": "application/json" }),
+        body: chunkedBody(5 * 1024 * 1024, () => {}),
+        duplex: "half",
+      } as ConstructorParameters<typeof NextRequest>[1]),
+    );
+    check("chat chunked body over the cap -> 413", res.status === 413);
+
     __resetRateLimits();
     const pngForm = new FormData();
     pngForm.set("docType", "bill");

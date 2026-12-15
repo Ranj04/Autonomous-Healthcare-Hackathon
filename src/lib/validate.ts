@@ -29,10 +29,11 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-export async function readJsonBody(
-  req: Request,
-  maxBytes = MAX_JSON_BODY_BYTES,
-): Promise<unknown> {
+// Read the raw request body, stopping as soon as it passes maxBytes. A
+// declared Content-Length over the cap is rejected before reading; a chunked
+// body with no Content-Length is counted as it streams, so neither can make
+// the server buffer more than maxBytes.
+export async function readBodyBytes(req: Request, maxBytes: number): Promise<Uint8Array> {
   const declared = req.headers.get("content-length");
   if (declared) {
     const bytes = Number(declared);
@@ -41,11 +42,35 @@ export async function readJsonBody(
     }
     if (bytes > maxBytes) throw new InputValidationError("Request is too large", 413);
   }
+  if (!req.body) return new Uint8Array(0);
 
-  const text = await req.text();
-  if (new TextEncoder().encode(text).byteLength > maxBytes) {
-    throw new InputValidationError("Request is too large", 413);
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new InputValidationError("Request is too large", 413);
+    }
+    chunks.push(value);
   }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+export async function readJsonBody(
+  req: Request,
+  maxBytes = MAX_JSON_BODY_BYTES,
+): Promise<unknown> {
+  const text = new TextDecoder().decode(await readBodyBytes(req, maxBytes));
 
   try {
     return JSON.parse(text) as unknown;

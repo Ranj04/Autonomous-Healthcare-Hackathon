@@ -10,6 +10,7 @@ import { analyzeBill } from "@/lib/overcharge";
 import { buildSchedule } from "@/lib/schedule";
 import { API_RATE_LIMITS, rateLimit, sameOrigin } from "@/lib/api-guard";
 import { isXaiRequestError } from "@/lib/xai";
+import { InputValidationError, readBodyBytes } from "@/lib/validate";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -21,17 +22,25 @@ export async function POST(req: NextRequest) {
   const limited = rateLimit(req, "upload", API_RATE_LIMITS.upload);
   if (limited) return limited;
 
-  const contentLength = Number(req.headers.get("content-length"));
-  if (
-    Number.isFinite(contentLength) &&
-    contentLength > MAX_UPLOAD_BYTES + 1024 * 1024
-  ) {
-    return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+  // Count the raw multipart body as it streams (file + ~1 MB of form overhead)
+  // before parsing it, so an oversized or chunked upload is never fully buffered.
+  let raw: Uint8Array;
+  try {
+    raw = await readBodyBytes(req, MAX_UPLOAD_BYTES + 1024 * 1024);
+  } catch (e) {
+    if (e instanceof InputValidationError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
+    return NextResponse.json({ error: "Invalid form data" }, { status: 400 });
   }
 
   let form: FormData;
   try {
-    form = await req.formData();
+    form = await new Request(req.url, {
+      method: "POST",
+      headers: { "content-type": req.headers.get("content-type") ?? "" },
+      body: raw as BodyInit,
+    }).formData();
   } catch {
     return NextResponse.json({ error: "Invalid form data" }, { status: 400 });
   }
