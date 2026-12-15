@@ -10,11 +10,15 @@ const nextConfig: NextConfig = {
   // the tracer can't follow, so they're dropped from the serverless bundle —
   // causing "Cannot find pdf.worker.mjs" and, once that's fixed, blank text
   // (no fonts) that parses to an empty bill. Force them into /api/upload.
+  // pdf-to-img 7 / pdfjs-dist 6 also passes a wasmUrl (JBIG2/OpenJPEG decoders)
+  // and resolves pdfjs-dist/package.json to find these folders.
   outputFileTracingIncludes: {
     "/api/upload": [
+      "./node_modules/pdfjs-dist/package.json",
       "./node_modules/pdfjs-dist/legacy/build/**",
       "./node_modules/pdfjs-dist/standard_fonts/**",
       "./node_modules/pdfjs-dist/cmaps/**",
+      "./node_modules/pdfjs-dist/wasm/**",
     ],
   },
 };

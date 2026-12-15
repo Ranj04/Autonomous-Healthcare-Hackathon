@@ -67,12 +67,9 @@ export async function fileToImageDataUrls(file: File): Promise<string[]> {
 
   if (file.type === "application/pdf") {
     const pdf = await loadPdf();
-    const doc = await pdf(buf, {
-      scale: 2,
-      // Never let a PDF's embedded fonts compile to JS (defense in depth
-      // against malicious-PDF code execution in pdfjs).
-      docInitParams: { isEvalSupported: false },
-    });
+    // pdfjs-dist 6 (via pdf-to-img 7) no longer compiles font code with eval,
+    // which is the fix for the malicious-PDF code execution advisory.
+    const doc = await pdf(buf, { scale: 2 });
     try {
       if (doc.length > MAX_PDF_PAGES) {
         throw new UploadRejectedError(
