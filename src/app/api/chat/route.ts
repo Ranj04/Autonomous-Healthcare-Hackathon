@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { buildVoiceSession } from "@/lib/voice-context";
 import {
   isXaiRequestError,
+  logXaiFailure,
   XAI_CHAT_MODEL,
   XaiRequestError,
 } from "@/lib/xai";
@@ -58,8 +59,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!res.ok) {
-      const detail = await res.text();
-      console.error("xAI chat request failed", { status: res.status, detail });
+      await logXaiFailure("xAI chat request failed", res);
       throw new XaiRequestError();
     }
 

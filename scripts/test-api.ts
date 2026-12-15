@@ -102,7 +102,10 @@ async function main(): Promise<void> {
     fetchCalls.push({ url, init });
 
     if (mockMode === "upstream-error") {
-      return new Response("UPSTREAM_PRIVATE_DETAIL", { status: 500 });
+      return Response.json(
+        { error: { code: "invalid_request", message: "UPSTREAM_PRIVATE_DETAIL" } },
+        { status: 400 },
+      );
     }
     if (url.endsWith("/v1/realtime/client_secrets")) {
       return Response.json({ value: "mock-ephemeral-token", expires_at: 123456 });
@@ -187,13 +190,27 @@ async function main(): Promise<void> {
 
     __resetRateLimits();
     mockMode = "upstream-error";
-    res = await chatPost(jsonRequest("/api/chat", validChat));
+    const logged: string[] = [];
+    const originalConsoleError = console.error;
+    console.error = (...args: unknown[]) => {
+      logged.push(args.map((a) => (a instanceof Error ? a.message : JSON.stringify(a))).join(" "));
+    };
+    try {
+      res = await chatPost(jsonRequest("/api/chat", validChat));
+    } finally {
+      console.error = originalConsoleError;
+    }
     const upstreamError = await res.text();
     check(
       "upstream xAI error is generic",
       res.status === 502 &&
         upstreamError.includes("Chat failed") &&
         !upstreamError.includes("UPSTREAM_PRIVATE_DETAIL"),
+    );
+    check(
+      "upstream xAI error body is not logged, only status and code",
+      logged.some((l) => l.includes("invalid_request") && l.includes("400")) &&
+        !logged.some((l) => l.includes("UPSTREAM_PRIVATE_DETAIL")),
     );
     mockMode = "success";
 

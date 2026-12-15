@@ -23,12 +23,37 @@ type ContentPart =
   | { type: "input_text"; text: string }
   | { type: "input_image"; image_url: string; detail?: "high" | "low" | "auto" };
 
+// Log an upstream failure without its body: xAI error bodies can echo back
+// parts of the request (document text, chat history), which is patient data
+// that shouldn't land in hosting logs. Keep only the status, a short error
+// code if the body is JSON, and xAI's request id header.
+export async function logXaiFailure(context: string, res: Response): Promise<void> {
+  let code: string | undefined;
+  try {
+    const body = (await res.json()) as { code?: unknown; error?: unknown };
+    const raw =
+      typeof body.code === "string"
+        ? body.code
+        : typeof body.error === "object" && body.error !== null
+          ? (body.error as { code?: unknown; type?: unknown }).code ??
+            (body.error as { type?: unknown }).type
+          : undefined;
+    if (typeof raw === "string") code = raw.slice(0, 80);
+  } catch {
+    // not JSON; log no body at all
+  }
+  console.error(context, {
+    status: res.status,
+    code,
+    requestId: res.headers.get("x-request-id") ?? undefined,
+  });
+}
+
 async function xaiFetch(init: RequestInit): Promise<Response> {
   try {
     const res = await fetch("https://api.x.ai/v1/responses", init);
     if (!res.ok) {
-      const detail = await res.text();
-      console.error("xAI request failed", { status: res.status, detail });
+      await logXaiFailure("xAI request failed", res);
       throw new XaiRequestError();
     }
     return res;

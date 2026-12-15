@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { API_RATE_LIMITS, rateLimit, sameOrigin } from "@/lib/api-guard";
+import { logXaiFailure } from "@/lib/xai";
 
 export const runtime = "nodejs";
 
@@ -28,8 +29,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (!res.ok) {
-      const detail = await res.text();
-      console.error("xAI realtime token request failed", { status: res.status, detail });
+      await logXaiFailure("xAI realtime token request failed", res);
       return NextResponse.json({ error: "Voice connection failed" }, { status: 502 });
     }
 
