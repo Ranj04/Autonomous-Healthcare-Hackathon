@@ -154,3 +154,4 @@ The API routes have no login. To keep the xAI key's spend bounded they:
 
 - This repo pins **Next.js 16**, which has breaking changes from earlier versions — consult the bundled guides in `node_modules/next/dist/docs/` before editing (see `AGENTS.md`).
 - Synthetic data only. Never place real patient data (PHI) in `data/` or the repo.
+- Known limit: text on an uploaded document reaches the model, so a crafted document could steer the advocate's wording or tool calls (prompt injection). Prices, overcharge flags and totals come from deterministic code, so it can't change those figures.
