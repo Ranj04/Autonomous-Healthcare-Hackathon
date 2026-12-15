@@ -57,6 +57,17 @@ async function main() {
     await rejects(pdfWithPages(MAX_PDF_PAGES + 1), 400),
   );
 
+  const huge = new jsPDF({ unit: "pt", format: [14400, 14400] });
+  huge.text("Huge page", 20, 20);
+  const hugeFile = new File([new Uint8Array(huge.output("arraybuffer"))], "huge.pdf", {
+    type: "application/pdf",
+  });
+  check("PDF with an oversized page is rejected before rendering", await rejects(hugeFile, 400));
+  check(
+    "corrupt PDF is rejected as a bad upload",
+    await rejects(new File(["%PDF-1.7 not really"], "bad.pdf", { type: "application/pdf" }), 400),
+  );
+
   const png = new File([Buffer.from("89504e470d0a1a0a", "hex")], "x.png", { type: "image/png" });
   const pngUrls = await fileToImageDataUrls(png);
   check("PNG passes through as a PNG data URL", pngUrls[0]?.startsWith("data:image/png;base64,"));
