@@ -126,7 +126,7 @@ export default function Home() {
               </label>
               <input
                 type="file"
-                accept="image/*,application/pdf"
+                accept="application/pdf,image/png,image/jpeg"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 className="mt-2 w-full border border-line bg-paper px-4 py-2.5 font-mono text-sm text-ink-soft file:mr-4 file:border file:border-ink file:bg-ink file:px-3 file:py-1.5 file:font-mono file:text-xs file:uppercase file:tracking-wider file:text-paper hover:file:bg-accent hover:file:border-accent"
               />
