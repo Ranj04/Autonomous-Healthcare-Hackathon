@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import type {
-  BillAnalysis,
-  BillParse,
-  DischargeParse,
-  DocType,
-} from "@/lib/types";
 import { buildVoiceSession } from "@/lib/voice-context";
-import { XAI_CHAT_MODEL } from "@/lib/xai";
+import {
+  isXaiRequestError,
+  XAI_CHAT_MODEL,
+  XaiRequestError,
+} from "@/lib/xai";
+import { API_RATE_LIMITS, rateLimit, sameOrigin } from "@/lib/api-guard";
+import {
+  InputValidationError,
+  readJsonBody,
+  validateChatBody,
+} from "@/lib/validate";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -16,41 +20,47 @@ export const maxDuration = 60;
 // instructions and the same tools as the voice path (via buildVoiceSession),
 // so the typed advocate behaves identically — only the modality differs.
 export async function POST(req: NextRequest) {
-  const apiKey = process.env.XAI_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json({ error: "XAI_API_KEY is not set" }, { status: 500 });
+  if (!sameOrigin(req)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+  const limited = rateLimit(req, "chat", API_RATE_LIMITS.chat);
+  if (limited) return limited;
 
   try {
-    const { docType, parse, analysis, input } = (await req.json()) as {
-      docType: DocType;
-      parse: BillParse | DischargeParse;
-      analysis?: BillAnalysis;
-      input: unknown[];
-    };
+    const { docType, parse, analysis, input } = validateChatBody(
+      await readJsonBody(req),
+    );
+    const apiKey = process.env.XAI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json({ error: "Server is not configured" }, { status: 500 });
+    }
 
     const { instructions, tools } = buildVoiceSession(docType, parse, { analysis });
 
-    const res = await fetch("https://api.x.ai/v1/responses", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: XAI_CHAT_MODEL,
-        instructions,
-        input,
-        tools,
-      }),
-    });
+    let res: Response;
+    try {
+      res = await fetch("https://api.x.ai/v1/responses", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: XAI_CHAT_MODEL,
+          instructions,
+          input,
+          tools,
+        }),
+      });
+    } catch (error) {
+      console.error("xAI chat request failed", error);
+      throw new XaiRequestError();
+    }
 
     if (!res.ok) {
       const detail = await res.text();
-      return NextResponse.json(
-        { error: `xAI ${res.status}: ${detail}` },
-        { status: 500 },
-      );
+      console.error("xAI chat request failed", { status: res.status, detail });
+      throw new XaiRequestError();
     }
 
     const data = (await res.json()) as {
@@ -65,7 +75,13 @@ export async function POST(req: NextRequest) {
       output_text: data.output_text ?? "",
     });
   } catch (e) {
-    const message = e instanceof Error ? e.message : "chat turn failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (e instanceof InputValidationError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
+    console.error("Chat failed", e);
+    return NextResponse.json(
+      { error: "Chat failed" },
+      { status: isXaiRequestError(e) ? 502 : 500 },
+    );
   }
 }

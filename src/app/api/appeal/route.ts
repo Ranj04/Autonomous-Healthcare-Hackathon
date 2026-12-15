@@ -1,18 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { BillAnalysis } from "@/lib/types";
 import { draftAppealLetter } from "@/lib/appeal";
+import { API_RATE_LIMITS, rateLimit, sameOrigin } from "@/lib/api-guard";
+import { isXaiRequestError } from "@/lib/xai";
+import {
+  InputValidationError,
+  readJsonBody,
+  validateAppealBody,
+} from "@/lib/validate";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
+  if (!sameOrigin(req)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  const limited = rateLimit(req, "appeal", API_RATE_LIMITS.appeal);
+  if (limited) return limited;
+
   try {
-    const body = (await req.json()) as {
-      analysis: BillAnalysis;
-      service_date?: string;
-      disputedIds: number[];
-      patient_name?: string;
-    };
+    const body = validateAppealBody(await readJsonBody(req));
+    if (!process.env.XAI_API_KEY) {
+      return NextResponse.json({ error: "Server is not configured" }, { status: 500 });
+    }
     const letter = await draftAppealLetter(
       body.analysis,
       body.service_date,
@@ -21,7 +31,13 @@ export async function POST(req: NextRequest) {
     );
     return NextResponse.json({ letter });
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Appeal draft failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (e instanceof InputValidationError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
+    console.error("Appeal draft failed", e);
+    return NextResponse.json(
+      { error: "Appeal draft failed" },
+      { status: isXaiRequestError(e) ? 502 : 500 },
+    );
   }
 }
