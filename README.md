@@ -10,13 +10,13 @@ A voice-first patient advocate for the paperwork the healthcare system buries pa
 | Layer | Choice |
 |------|--------|
 | Framework | **Next.js 16** (App Router, React Server Components) on **React 19** |
-| Language | **TypeScript 5** |
+| Language | **TypeScript 6** |
 | Styling | **Tailwind CSS v4** (PostCSS plugin), custom "case file" paper theme, `next/font` (Fraunces + IBM Plex Mono) |
 | AI — vision & chat | **xAI Grok** (`grok-4.3`) via the Responses API for document parsing, appeal drafting, and the typed advocate |
 | AI — voice | **xAI Grok Realtime** (`grok-voice-think-fast-1.0`) over a browser WebSocket, with server-minted ephemeral client secrets |
 | PDF / image | `pdf-to-img` (+ `@napi-rs/canvas` polyfills) to rasterize PDFs to PNG; `jspdf` to export appeal letters and summaries |
 | Native shell | Standalone **SwiftUI + WebKit** iOS wrapper (`/ios`), iOS 16+ |
-| Tooling | ESLint 9 (`eslint-config-next`), `tsx` for verify scripts |
+| Tooling | ESLint 10 (`eslint-config-next`), `tsx` for verify scripts and offline tests |
 
 ## Architecture
 
@@ -96,7 +96,7 @@ ios/                       Standalone SwiftUI + WebKit wrapper app (see ios/READ
 
 ## Getting started
 
-Requires Node.js and an [xAI API key](https://console.x.ai).
+Requires Node.js 22.13 or newer (`pdf-to-img` 7 needs it) and an [xAI API key](https://console.x.ai).
 
 ```bash
 # 1. Configure your key
@@ -118,8 +118,20 @@ Open [http://localhost:3000](http://localhost:3000), choose a document type, upl
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint |
+| `npm test` | Offline checks: overcharge math, medication schedule, and PDF rasterizing / upload caps. No network or API key needed |
 
-The `scripts/verify-*` files are standalone verify gates (run with `tsx`/`node`) that check parsing, overcharge math, scheduling, appeal drafting, and the voice/text flows against the synthetic ground-truth in `data/`.
+The `scripts/verify-*` files are standalone verify gates that check parsing, overcharge math, scheduling, appeal drafting, and the voice/text flows against the synthetic ground-truth in `data/`. Some run offline; the rest call the live xAI API through a running dev server:
+
+| Script | Needs |
+|--------|-------|
+| `npx tsx scripts/verify-overcharge.ts` | Nothing (offline, part of `npm test`) |
+| `npx tsx scripts/verify-schedule.ts` | Nothing (offline, part of `npm test`) |
+| `npx tsx scripts/test-images.ts` | Nothing (offline, part of `npm test`) |
+| `node scripts/verify-parse.mjs` | `npm run dev` running and `XAI_API_KEY` set (calls xAI) |
+| `node scripts/verify-appeal.mjs` | `npm run dev` running and `XAI_API_KEY` set (calls xAI) |
+| `node scripts/verify-discharge.mjs` | `npm run dev` running and `XAI_API_KEY` set (calls xAI) |
+| `node scripts/verify-text.mjs` | `npm run dev` running and `XAI_API_KEY` set (calls xAI); `BASE_URL` overrides the host |
+| `node scripts/verify-voice.mjs` | `npm run dev` running and `XAI_API_KEY` in `.env.local` (opens a live realtime session) |
 
 ## iOS app
 
