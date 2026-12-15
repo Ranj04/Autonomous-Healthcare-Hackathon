@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx scripts/verify-overcharge.ts && tsx scripts/verify-schedule.ts && tsx scripts/test-images.ts"
+    "test": "tsx scripts/verify-overcharge.ts && tsx scripts/verify-schedule.ts && tsx scripts/test-images.ts && tsx scripts/test-api.ts"
   },
   "dependencies": {
     "jspdf": "^4.2.1",
